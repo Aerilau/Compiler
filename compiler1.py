@@ -1,0 +1,169 @@
+import re
+
+TOKEN_SPEC = [   # tokentype and their regex pattern
+    ("NUMBER",   r'\d+'),
+    ("ID",       r'[A-Za-z_]\w*'),
+    ("ASSIGN",   r'='),
+    ("PLUS",     r'\+'),
+    ("MINUS",    r'-'),
+    ("MUL",      r'\*'),
+    ("DIV",      r'/'),
+    ("LPAREN",   r'\('),
+    ("RPAREN",   r'\)'),
+    ("SKIP",     r'[ \t]+'),   # skip spaces and tabs
+]
+
+
+parts = []
+
+for name, pattern in TOKEN_SPEC:    # taking all the names and corresponding pattern and store it in a list as tuple
+    parts.append(f"(?P<{name}>{pattern})")  #need to be in this formate to be read
+
+token_regex = "|".join(parts)  #instead of comma, each tuple is seperated by |
+
+
+def tokenize(code):
+    tokens=[]
+    for match in re.finditer(token_regex, code):  #check if any part of my code match with my regex patterns
+        tokenType = match.lastgroup  #when there is a match, it checks the token type name
+        value = match.group() #the actual value of the matched content
+        if tokenType == "SKIP": #SKIP means white spaces or enter
+            continue
+        elif tokenType == "NUMBER":
+            value = int(value) #change from string to int
+        tokens.append((tokenType, value))
+
+    return tokens
+
+
+
+
+code = input("input equation")
+print(tokenize(code))
+
+#NONE OF THESE ARE CALLED YET, JUST DEFINITIONS
+
+# AST node for numeric literals
+class Number:
+    def __init__(self, value):
+        self.value = value  # store the numeric value in the object
+    def __repr__(self):
+        # return a readable string representation, e.g., Number(3)
+        return f"Number({self.value})"
+
+
+# AST node for variables
+class Var:
+    def __init__(self, name):
+        self.name = name  # store the variable name in the object
+    def __repr__(self):
+        # return a readable string, e.g., Var(x)
+        return f"Var({self.name})"
+
+
+# AST node for binary operations like +, -, *, /
+class BinOp:
+    def __init__(self, left, op, right):
+        self.left = left    # left-hand side node (Number or Var or another BinOp)
+        self.op = op        # operator as a string ('+', '-', '*', '/')
+        self.right = right  # right-hand side node
+    def __repr__(self):
+        # readable representation, e.g., BinOp(Number(3), +, Number(4))
+        return f"BinOp({self.left}, {self.op}, {self.right})"
+
+
+# AST node for assignment statements, e.g., x = 3 + 4
+class Assign:
+    def __init__(self, name, expr):
+        self.name = name  # the variable being assigned to (string)
+        self.expr = expr  # the expression assigned to it (Number, Var, or BinOp)
+    def __repr__(self):
+        # readable string, e.g., Assign(x, BinOp(Number(3), +, Number(4)))
+        return f"Assign({self.name}, {self.expr})"
+    
+
+class Parser:
+    def __init__(self, tokens):
+        self.tokens = tokens
+        self.pos = 0
+
+    def peek(self):
+        # Look at the current token without consuming it
+        return self.tokens[self.pos] if self.pos < len(self.tokens) else (None, None)
+
+    def eat(self, tokenType):
+        # Consume a token of the expected kind
+        tok = self.peek()
+        if tok[0] == tokenType:
+            self.pos += 1
+            return tok
+        raise SyntaxError(f"Expected {tokenType}, got {tok}")
+    
+
+    def parse(self):
+        statements = []
+        while self.pos < len(self.tokens):
+            statements.append(self.statement())
+        return statements
+
+    def statement(self):
+        # Parse: ID ASSIGN expr
+        name = self.eat("ID")[1]
+        self.eat("ASSIGN")
+        expr = self.expr()
+        return Assign(name, expr)
+    
+    def expr(self):
+        node = self.term()
+        while self.peek()[0] in ("PLUS", "MINUS"):
+            op = self.eat(self.peek()[0])[1]
+            node = BinOp(node, op, self.term())
+            #"""Example: a = 2 + 3 - 4
+
+          #  term() → Number(2)
+
+          ##  See + → eat it → term() → Number(3) → build BinOp(Number(2), '+', Number(3))
+
+          ##  See - → eat it → term() → Number(4) → build BinOp(BinOp(Number(2), '+', Number(3)), '-', Number(4))
+
+       #     Done."""
+
+
+
+
+        return node
+
+    def term(self):
+        node = self.factor()
+        while self.peek()[0] in ("MUL", "DIV"):
+            op = self.eat(self.peek()[0])[1] # look at the token at current position, and take the actual symbol * or /
+            node = BinOp(node, op, self.factor())
+        return node
+    
+
+
+
+    def factor(self):
+        tok_type, tok_val = self.peek()
+        if tok_type == "NUMBER":
+            self.eat("NUMBER")
+            return Number(tok_val)
+        elif tok_type == "ID":
+            self.eat("ID")
+            return Var(tok_val)
+        elif tok_type == "LPAREN":
+            self.eat("LPAREN")
+            node = self.expr()
+            self.eat("RPAREN")
+            return node
+        else:
+            raise SyntaxError(f"Unexpected token: {tok_type}")
+        
+tokens = []
+for line in code.strip().splitlines():
+    tokens.extend(tokenize(line))
+
+parser = Parser(tokens)
+ast = parser.parse()
+print(ast)
+
