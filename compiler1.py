@@ -38,7 +38,15 @@ def tokenize(code):
 
 
 
-code = input("input equation")
+print("Enter your code (end with an empty line):")
+lines = []
+while True:
+    line = input()
+    if line.strip() == "":
+        break
+    lines.append(line)
+
+code = "\n".join(lines)  # Combine all lines into a single string
 print(tokenize(code))
 
 #NONE OF THESE ARE CALLED YET, JUST DEFINITIONS
@@ -167,3 +175,44 @@ parser = Parser(tokens)
 ast = parser.parse()
 print(ast)
 
+
+#Evalutation
+
+
+
+variables= {}
+
+
+def eval_node(node, variables):
+    if isinstance(node, Number):
+        return node.value     #check if its a number
+
+    elif isinstance(node, Var):
+        if node.name in variables:
+            return variables[node.name]    #check if its a variable
+        else:
+            raise NameError(f"Variable '{node.name}' is not defined")
+
+    elif isinstance(node, BinOp):
+        left = eval_node(node.left, variables)
+        right = eval_node(node.right, variables)
+        if node.op == '+':
+            return left + right
+        elif node.op == '-':
+            return left - right
+        elif node.op == '*':
+            return left * right
+        elif node.op == '/':
+            return left / right
+
+    elif isinstance(node, Assign):
+        value = eval_node(node.expr, variables)
+        variables[node.name] = value
+        return value
+    
+
+    
+for statement in ast:
+    result = eval_node(statement, variables)
+
+print("Variables:", variables)
