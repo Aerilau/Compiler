@@ -175,6 +175,24 @@ parser = Parser(tokens)
 ast = parser.parse()
 print(ast)
 
+def show_bnf(node, level=0):
+    indent = "  " * level
+    if isinstance(node, Number):
+        print(f"{indent}factor → NUMBER({node.value})")
+    elif isinstance(node, Var):
+        print(f"{indent}factor → ID({node.name})")
+    elif isinstance(node, BinOp):
+        if node.op in ('+', '-'):
+            print(f"{indent}expr → term {node.op} term")
+        else:
+            print(f"{indent}term → factor {node.op} factor")
+        show_bnf(node.left, level+1)
+        show_bnf(node.right, level+1)
+    elif isinstance(node, Assign):
+        print(f"{indent}statement → ID ASSIGN expr")
+        print(f"{indent}ID({node.name})")
+        show_bnf(node.expr, level+1)
+
 
 #Evalutation
 
@@ -213,6 +231,9 @@ def eval_node(node, variables):
 
     
 for statement in ast:
+    print("BNF derivation:")
+    show_bnf(statement)
     result = eval_node(statement, variables)
+    print("Evaluation result:", result)
 
 print("Variables:", variables)
