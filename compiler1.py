@@ -2,7 +2,12 @@ import re
 
 TOKEN_SPEC = [   # tokentype and their regex pattern
     ("NUMBER",   r'\d+'),
+    ("IF", r'if'),  #these two must be before id or it would treat it as an id.
+    ("ENDIF", r'endif'),   # skip spaces and tabs
     ("ID",       r'[A-Za-z_]\w*'),
+    ("GT", r'>'),       # greater than
+    ("LT", r'<'),       # less than
+    ("EQ", r'=='),      # equality
     ("ASSIGN",   r'='),
     ("PLUS",     r'\+'),
     ("MINUS",    r'-'),
@@ -10,7 +15,9 @@ TOKEN_SPEC = [   # tokentype and their regex pattern
     ("DIV",      r'/'),
     ("LPAREN",   r'\('),
     ("RPAREN",   r'\)'),
-    ("SKIP",     r'[ \t]+'),   # skip spaces and tabs
+    ("SKIP",     r'[ \t]+'),
+    ("COLON", r':')
+    
 ]
 
 
@@ -89,6 +96,14 @@ class Assign:
         # readable string, e.g., Assign(x, BinOp(Number(3), +, Number(4)))
         return f"Assign({self.name}, {self.expr})"
     
+class IfStmt:
+    def __init__(self, condition, body):
+        self.condition = condition  # expression node
+        self.body = body            # list of statements (AST nodes)
+        
+    def __repr__(self):
+        return f"IfStmt(condition={self.condition}, body={self.body})"
+    
 
 class Parser:
     def __init__(self, tokens):
@@ -115,11 +130,25 @@ class Parser:
         return statements
 
     def statement(self):
-        # Parse: ID ASSIGN expr
-        name = self.eat("ID")[1]
-        self.eat("ASSIGN")
-        expr = self.expr()
-        return Assign(name, expr)
+        tok_type, tok_val = self.peek()
+        
+        
+        
+        if tok_type == "IF":
+            self.eat("IF")
+            condition = self.expr()
+            self.eat("COLON")  # if you use ':' like Python
+            body = []
+            while self.pos < len(self.tokens) and self.peek()[0] != "ENDIF":
+                body.append(self.statement())
+            self.eat("ENDIF")  # marks end of if-block
+            return IfStmt(condition, body)
+        elif tok_type == "ID":
+            # assignment
+            name = self.eat("ID")[1]
+            self.eat("ASSIGN")
+            expr = self.expr()
+            return Assign(name, expr)
     
     def expr(self):
         node = self.term()
@@ -135,11 +164,16 @@ class Parser:
           ##  See - → eat it → term() → Number(4) → build BinOp(BinOp(Number(2), '+', Number(3)), '-', Number(4))
 
        #     Done."""
-
-
-
-
+        # Handle comparisons here
+        if self.peek()[0] in ("GT", "LT", "EQ"):
+            op = self.eat(self.peek()[0])[1]  # '>', '<', '=='
+            right = self.term()  # or expr()? term is safer for precedence
+            node = BinOp(node, op, right)
         return node
+
+
+
+    
 
     def term(self):
         node = self.factor()
@@ -166,6 +200,25 @@ class Parser:
             return node
         else:
             raise SyntaxError(f"Unexpected token: {tok_type}")
+    def if_statement(self):
+        # Current token is IF
+        self.eat("IF")
+        
+        # Parse the condition (anything that can be an expression)
+        condition = self.expr()
+        
+        # Expect a colon after the condition
+        self.eat("COLON")
+        
+        # Parse body statements until ENDIF
+        body = []
+        while self.pos < len(self.tokens) and self.peek()[0] != "ENDIF":
+            body.append(self.statement())
+        
+        # Eat the ENDIF token
+        self.eat("ENDIF")
+        
+        return IfStmt(condition, body)
         
 tokens = []
 for line in code.strip().splitlines():
@@ -203,14 +256,9 @@ variables= {}
 
 def eval_node(node, variables):
     if isinstance(node, Number):
-        return node.value     #check if its a number
-
+        return node.value
     elif isinstance(node, Var):
-        if node.name in variables:
-            return variables[node.name]    #check if its a variable
-        else:
-            raise NameError(f"Variable '{node.name}' is not defined")
-
+        return variables[node.name]
     elif isinstance(node, BinOp):
         left = eval_node(node.left, variables)
         right = eval_node(node.right, variables)
@@ -222,11 +270,22 @@ def eval_node(node, variables):
             return left * right
         elif node.op == '/':
             return left / right
-
+        elif node.op == '>':
+            return left > right
+        elif node.op == '<':
+            return left < right
+        elif node.op == '==':
+            return left == right
     elif isinstance(node, Assign):
         value = eval_node(node.expr, variables)
         variables[node.name] = value
         return value
+    elif isinstance(node, IfStmt):
+        cond = eval_node(node.condition, variables)
+        if cond:
+            for stmt in node.body:
+                eval_node(stmt, variables)
+
     
 
     
